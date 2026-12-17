@@ -5,22 +5,68 @@ on:
     branches: [0-main, 1-dev, 2-test, 3-staging, 4-production]
   pull_request:
     branches: [0-main, 1-dev, 2-test, 3-staging, 4-production]
-    
+
 jobs:
   build-and-install:
     runs-on: ubuntu-latest
     strategy:
-        matrix:
-            node-version: [24.x, 26.x]
+      matrix:
+        node-version: [24.x, 26.x]
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Use Node.js ${{matrix.node-version}}
+      - name: Use Node.js ${{ matrix.node-version }}
         uses: actions/setup-node@v4
         with:
-          node-version: ${{matrix.node-version}}
+          node-version: ${{ matrix.node-version }}
           # cache: 'npm'
-          
+
       - name: Install dependencies
         run: npm install
+
+  unit-test:
+    needs: build-and-install
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        node-version: [24.x, 26.x]
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Use Node.js ${{ matrix.node-version }}
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node-version }}
+
+      - name: Install dependencies
+        run: npm install
+
+      - name: Run unit tests
+        run: npm test
+
+  deploy-production:
+      needs: unit-test
+      if: github.ref ==  'refs/heads/4-production' && github.event_name == 'push'
+      runs-on: ubuntu-latest
+
+      steps:
+        - name: Deploy to EC2 via SSH
+          uses: appleboy/ssh-action@v1.0.3
+          with:
+            host:  ${{secrets.EC2_HOST}}
+            username: ${{secrets.EC2_USER}}
+            key: ${{secrets.EC2_SSH_KEY}}
+            script: |
+              mkdir -p ~/app && cd ~/app
+              if [ ! -d ".git" ]; then
+                git clone https://github.com/${{ github.repository }}.git .
+              fi
+              git fetch origin 4-production
+              git checkout 4-production
+              git reset --hard origin/4-production
+              npm install --omit=dev
+              pm2 restart express-app || pm2 start index.js --name express-app
+              
+      
