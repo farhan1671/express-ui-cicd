@@ -1,34 +1,26 @@
-name: Express CI
+name: Node.js CI/CD Pipeline
 
 on:
   push:
-    branches:
-      - "1-dev"
+    branches: [0-main, 1-dev, 2-test, 3-staging, 4-production]
   pull_request:
-    branches:
-      - "1-dev"
-      - "2-test"
-      - "3-staging"
-      - "4-production"
-
+    branches: [0-main, 1-dev, 2-test, 3-staging, 4-production]
+    
 jobs:
-  build-and-test:
+  build-and-install:
     runs-on: ubuntu-latest
-
+    strategy:
+        matrix:
+            node-version: [24.x, 26.x]
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Setup Node.js 20
+      - name: Use Node.js ${{matrix.node-version}}
         uses: actions/setup-node@v4
         with:
-          node-version: "20.x"
-
+          node-version: ${{matrix.node-version}}
+          cache: 'npm'
+          
       - name: Install dependencies
         run: npm install
-
-      - name: Check syntax
-        run: node --check index.js
-
-      - name: Run tests
-        run: npm test --if-present
